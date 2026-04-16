@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elderly Activity Monitoring System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f1117;
+            color: #ffffff;
+            min-height: 100vh;
+        }
+
+        /* ── Header ── */
+        .header {
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            padding: 20px 30px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        .header h1 { font-size: 1.6em; font-weight: 700; }
+        .header p  { font-size: 0.85em; opacity: 0.8; margin-top: 3px; }
+        .status-dot {
+            width: 12px; height: 12px;
+            border-radius: 50%;
+            background: #2ecc71;
+            animation: pulse 1.5s infinite;
+            margin-left: auto;
+        }
+        .status-dot.offline { background: #e74c3c; animation: none; }
+        @keyframes pulse {
+            0%,100% { opacity: 1; transform: scale(1); }
+            50%      { opacity: 0.5; transform: scale(1.3); }
+        }
+
+        /* ── Layout ── */
+        .container { padding: 25px; max-width: 1400px; margin: 0 auto; }
+        .grid-top  { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .grid-mid  { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .grid-bot  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+
+        /* ── Cards ── */
+        .card {
+            background: #1e2130;
+            border-radius: 16px;
+            padding: 22px;
+            border: 1px solid #2d3250;
+            transition: border-color 0.3s;
+        }
+        .card:hover { border-color: #4a5568; }
+        .card h3 {
+            font-size: 0.8em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #8892b0;
+            margin-bottom: 12px;
+        }
+
+        /* ── Main Activity Card ── */
+        .activity-card {
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            border-radius: 16px;
+            padding: 30px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 180px;
+            border: none;
+        }
+        .activity-icon { font-size: 3.5em; margin-bottom: 10px; }
+        .activity-name {
+            font-size: 2em;
+            font-weight: 800;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .activity-conf {
+            font-size: 1em;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+        .activity-time {
+            font-size: 0.85em;
+            opacity: 0.6;
+            margin-top: 5px;
+        }
+
+        /* ── Status Card ── */
+        .status-card {
+            border-radius: 16px;
+            padding: 22px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 180px;
+            transition: all 0.5s;
+        }
+        .status-card.normal  { background: linear-gradient(135deg, #1a6b3c, #27ae60); border: none; }
+        .status-card.anomaly { background: linear-gradient(135deg, #7b1c1c, #e74c3c); border: none; animation: shake 0.5s; }
+        @keyframes shake {
+            0%,100% { transform: translateX(0); }
+            25%      { transform: translateX(-5px); }
+            75%      { transform: translateX(5px); }
+        }
+        .status-icon  { font-size: 2.5em; margin-bottom: 8px; }
+        .status-label { font-size: 1.3em; font-weight: 700; }
+        .status-sub   { font-size: 0.85em; opacity: 0.8; margin-top: 5px; }
+
+        /* ── Metric Cards ── */
+        .metric-value { font-size: 2.2em; font-weight: 800; color: #64b5f6; }
+        .metric-label { font-size: 0.85em; color: #8892b0; margin-top: 5px; }
+
+        /* ── Confidence Bar ── */
+        .conf-bar-wrap {
+            background: #2d3250;
+            border-radius: 10px;
+            height: 12px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+        .conf-bar {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.5s, background 0.5s;
+        }
+
+        /* ── Table ── */
+        table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+        th {
+            text-align: left;
+            padding: 8px 12px;
+            color: #8892b0;
+            font-size: 0.75em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid #2d3250;
+        }
+        td { padding: 10px 12px; border-bottom: 1px solid #1a1e2e; }
+        tr:hover td { background: #252840; }
+        .badge {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: 600;
+        }
+        .badge.normal  { background: #1a6b3c; color: #2ecc71; }
+        .badge.anomaly { background: #7b1c1c; color: #e74c3c; }
+
+        /* ── Chart container ── */
+        .chart-wrap { position: relative; height: 200px; }
+
+        /* ── Waiting state ── */
+        .waiting { text-align: center; padding: 40px; color: #8892b0; }
+        .waiting .spinner {
+            width: 40px; height: 40px;
+            border: 3px solid #2d3250;
+            border-top-color: #4a90e2;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Responsive ── */
+        @media (max-width: 900px) {
+            .grid-top { grid-template-columns: 1fr; }
+            .grid-mid { grid-template-columns: 1fr; }
+            .grid-bot { grid-template-columns: 1fr 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+    <div style="font-size:2em">👴</div>
+    <div>
+        <h1>Elderly Activity Monitoring System</h1>
+        <p>Real-time activity detection using smartphone accelerometer · Random Forest · 26 classes · 88.87% accuracy</p>
+    </div>
+    <div id="statusDot" class="status-dot offline" title="Connection status"></div>
+</div>
+
+<div class="container">
+
+    <!-- Row 1: Activity + Status + Metrics -->
+    <div class="grid-top">
+
+        <!-- Main Activity -->
+        <div class="activity-card" id="activityCard">
+            <div class="activity-icon" id="activityIcon">⏳</div>
+            <div class="activity-name" id="activityName">WAITING...</div>
+            <div class="activity-conf" id="activityConf">Confidence: —</div>
+            <div class="activity-time" id="activityTime">—</div>
+        </div>
+
+        <!-- Anomaly Status -->
+        <div class="status-card normal" id="statusCard">
+            <div class="status-icon" id="statusIcon">✅</div>
+            <div class="status-label" id="statusLabel">Normal</div>
+            <div class="status-sub" id="statusSub">No anomaly detected</div>
+        </div>
+
+        <!-- Metrics -->
+        <div style="display:flex; flex-direction:column; gap:15px;">
+            <div class="card" style="flex:1">
+                <h3>Total Predictions</h3>
+                <div class="metric-value" id="totalPred">0</div>
+                <div class="metric-label">Since session start</div>
+            </div>
+            <div class="card" style="flex:1">
+                <h3>Anomalies Detected</h3>
+                <div class="metric-value" id="totalAnom" style="color:#e74c3c">0</div>
+                <div class="metric-label">Fall / unusual events</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 2: Confidence + Timeline -->
+    <div class="grid-mid">
+
+        <!-- Confidence -->
+        <div class="card">
+            <h3>📊 Prediction Confidence</h3>
+            <div style="font-size:3em; font-weight:800; color:#64b5f6; margin:10px 0" id="confBig">0%</div>
+            <div class="conf-bar-wrap">
+                <div class="conf-bar" id="confBar" style="width:0%; background:#e74c3c;"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-top:6px; font-size:0.75em; color:#8892b0;">
+                <span>Low</span><span>Medium</span><span>High</span>
+            </div>
+            <div style="margin-top:15px;">
+                <h3 style="margin-bottom:8px;">Anomaly Score</h3>
+                <div style="font-size:1.5em; font-weight:700;" id="anomScore">—</div>
+                <div style="font-size:0.8em; color:#8892b0; margin-top:3px;">Negative = anomaly detected</div>
+            </div>
+        </div>
+
+        <!-- Confidence History Chart -->
+        <div class="card">
+            <h3>📈 Confidence Over Time</h3>
+            <div class="chart-wrap">
+                <canvas id="confChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 3: Activity Distribution + History -->
+    <div class="grid-mid">
+
+        <!-- Activity Distribution -->
+        <div class="card">
+            <h3>🥧 Activity Distribution (This Session)</h3>
+            <div class="chart-wrap">
+                <canvas id="distChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Recent Log Table -->
+        <div class="card">
+            <h3>📋 Recent Predictions Log</h3>
+            <div id="logWrap">
+                <div class="waiting">
+                    <div class="spinner"></div>
+                    <p>Waiting for sensor data...</p>
+                    <p style="font-size:0.85em; margin-top:8px;">Make sure phyphox_realtime.py is running</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Instructions -->
+    <div class="card" style="margin-top:0">
+        <h3>🚀 How to Use</h3>
+        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:15px; margin-top:12px; font-size:0.9em;">
+            <div style="background:#252840; border-radius:10px; padding:12px;">
+                <div style="font-size:1.5em; margin-bottom:5px;">📱</div>
+                <b>Step 1</b><br>Open phyphox → Acceleration without g → Press ▶
+            </div>
+            <div style="background:#252840; border-radius:10px; padding:12px;">
+                <div style="font-size:1.5em; margin-bottom:5px;">🌐</div>
+                <b>Step 2</b><br>Enable Remote Access in phyphox ⋮ menu
+            </div>
+            <div style="background:#252840; border-radius:10px; padding:12px;">
+                <div style="font-size:1.5em; margin-bottom:5px;">💻</div>
+                <b>Step 3</b><br>Run: python src/phyphox_realtime.py
+            </div>
+            <div style="background:#252840; border-radius:10px; padding:12px;">
+                <div style="font-size:1.5em; margin-bottom:5px;">🏃</div>
+                <b>Step 4</b><br>Put phone in pocket and walk around!
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────────────────────
+const STATE_FILE   = '../data/processed/live_state.json';
+const REFRESH_MS   = 3000;
+const MAX_HISTORY  = 30;
+
+// ── Activity Icons ────────────────────────────────────────────────────────────
+const ICONS = {
+    walking:'🚶', jogging:'🏃', running:'🏃‍♂️', sitting:'🪑',
+    standing:'🧍', lying:'🛏️', cycling:'🚴', ascending_stairs:'⬆️',
+    descending_stairs:'⬇️', nordic_walking:'🥾', rope_jumping:'⏭️',
+    ironing:'👔', vacuum_cleaning:'🧹', folding_clothes:'👕',
+    typing:'⌨️', writing:'✍️', drinking:'🥤', clapping:'👏',
+    kicking:'🦵', dribbling:'🏀', catch_playing:'🤾',
+    chips_eating:'🍟', pasta_eating:'🍝', sandwich_eating:'🥪',
+    soup_eating:'🍲', teeth_brushing:'🪥',
+    'waiting...':'⏳', 'starting...':'⏳'
+};
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let history       = [];
+let activityCounts = {};
+let totalPred     = 0;
+let totalAnom     = 0;
+let confHistory   = [];
+let timeHistory   = [];
+let confChart, distChart;
+
+// ── Charts Setup ──────────────────────────────────────────────────────────────
+function initCharts() {
+    // Confidence over time
+    const ctx1 = document.getElementById('confChart').getContext('2d');
+    confChart = new Chart(ctx1, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Confidence %',
+                data: [],
+                borderColor: '#64b5f6',
+                backgroundColor: 'rgba(100,181,246,0.1)',
+                fill: true,
+                tension: 0.4,
+                pointRadius: 2,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    min: 0, max: 100,
+                    grid: { color: '#2d3250' },
+                    ticks: { color: '#8892b0', callback: v => v + '%' }
+                },
+                x: { grid: { color: '#2d3250' }, ticks: { color: '#8892b0', maxTicksLimit: 6 } }
+            },
+            animation: { duration: 300 }
+        }
+    });
+
+    // Activity distribution
+    const ctx2 = document.getElementById('distChart').getContext('2d');
+    distChart = new Chart(ctx2, {
+        type: 'bar',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: '#4a90e2', borderRadius: 6 }] },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { grid: { color: '#2d3250' }, ticks: { color: '#8892b0' } },
+                x: { grid: { display: false }, ticks: { color: '#8892b0', maxRotation: 45 } }
+            },
+            animation: { duration: 300 }
+        }
+    });
+}
+
+// ── Update UI ─────────────────────────────────────────────────────────────────
+function updateUI(state) {
+    const activity   = state.activity || 'waiting...';
+    const confidence = state.confidence || 0;
+    const isAnomaly  = state.is_anomaly || false;
+    const anomScore  = state.anomaly_score || 0;
+    const timestamp  = state.timestamp || '';
+    const icon       = ICONS[activity] || '🏃';
+
+    // Main activity card
+    document.getElementById('activityIcon').textContent = icon;
+    document.getElementById('activityName').textContent = activity.toUpperCase().replace(/_/g,' ');
+    document.getElementById('activityConf').textContent = `Confidence: ${confidence}%`;
+    document.getElementById('activityTime').textContent = timestamp;
+
+    // Confidence bar
+    const conf = parseFloat(confidence);
+    document.getElementById('confBig').textContent = conf + '%';
+    const bar = document.getElementById('confBar');
+    bar.style.width = conf + '%';
+    bar.style.background = conf >= 75 ? '#27ae60' : conf >= 50 ? '#f39c12' : '#e74c3c';
+
+    // Anomaly score
+    document.getElementById('anomScore').textContent = anomScore.toFixed(4);
+    document.getElementById('anomScore').style.color = anomScore < 0 ? '#e74c3c' : '#27ae60';
+
+    // Status card
+    const statusCard  = document.getElementById('statusCard');
+    const statusIcon  = document.getElementById('statusIcon');
+    const statusLabel = document.getElementById('statusLabel');
+    const statusSub   = document.getElementById('statusSub');
+    if (isAnomaly) {
+        statusCard.className  = 'status-card anomaly';
+        statusIcon.textContent  = '⚠️';
+        statusLabel.textContent = 'ANOMALY!';
+        statusSub.textContent   = 'Unusual movement detected';
+    } else {
+        statusCard.className  = 'status-card normal';
+        statusIcon.textContent  = '✅';
+        statusLabel.textContent = 'Normal';
+        statusSub.textContent   = 'No anomaly detected';
+    }
+
+    // Skip counters for waiting state
+    if (activity === 'waiting...' || activity === 'starting...') return;
+
+    // Counters
+    totalPred++;
+    if (isAnomaly) totalAnom++;
+    document.getElementById('totalPred').textContent = totalPred;
+    document.getElementById('totalAnom').textContent = totalAnom;
+
+    // Confidence history chart
+    confHistory.push(conf);
+    timeHistory.push(timestamp);
+    if (confHistory.length > MAX_HISTORY) {
+        confHistory.shift(); timeHistory.shift();
+    }
+    confChart.data.labels   = timeHistory;
+    confChart.data.datasets[0].data = confHistory;
+    confChart.update();
+
+    // Activity distribution chart
+    activityCounts[activity] = (activityCounts[activity] || 0) + 1;
+    const sorted  = Object.entries(activityCounts).sort((a,b) => b[1]-a[1]).slice(0,8);
+    distChart.data.labels   = sorted.map(e => e[0].replace(/_/g,' '));
+    distChart.data.datasets[0].data = sorted.map(e => e[1]);
+    distChart.update();
+
+    // Log table
+    history.unshift({ time: timestamp, activity, confidence: conf, isAnomaly });
+    if (history.length > 10) history.pop();
+    renderTable();
+}
+
+function renderTable() {
+    if (history.length === 0) return;
+    const rows = history.map(h => `
+        <tr>
+            <td>${h.time}</td>
+            <td>${ICONS[h.activity]||'🏃'} ${h.activity.replace(/_/g,' ')}</td>
+            <td>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <div style="flex:1; background:#2d3250; border-radius:5px; height:8px; overflow:hidden;">
+                        <div style="width:${h.confidence}%; height:100%; background:${h.confidence>=75?'#27ae60':h.confidence>=50?'#f39c12':'#e74c3c'}; border-radius:5px;"></div>
+                    </div>
+                    <span>${h.confidence}%</span>
+                </div>
+            </td>
+            <td><span class="badge ${h.isAnomaly?'anomaly':'normal'}">${h.isAnomaly?'⚠️ Anomaly':'✅ Normal'}</span></td>
+        </tr>
+    `).join('');
+
+    document.getElementById('logWrap').innerHTML = `
+        <table>
+            <thead><tr><th>Time</th><th>Activity</th><th>Confidence</th><th>Status</th></tr></thead>
+            <tbody>${rows}</tbody>
+        </table>`;
+}
+
+// ── Fetch State ───────────────────────────────────────────────────────────────
+async function fetchState() {
+    try {
+        const resp = await fetch(STATE_FILE + '?t=' + Date.now());
+        if (!resp.ok) throw new Error('not ok');
+        const data = await resp.json();
+        document.getElementById('statusDot').className = 'status-dot';
+        updateUI(data);
+    } catch(e) {
+        document.getElementById('statusDot').className = 'status-dot offline';
+    }
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+initCharts();
+fetchState();
+setInterval(fetchState, REFRESH_MS);
+</script>
+</body>
+</html>
+PYEOF
+echo "Done"
